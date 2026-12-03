@@ -91,19 +91,29 @@ class RebuildOnRoadAdded(EventCommandMapper):
 
 projector = CommandBusProjector(
     lambda: context.command_bus,
-    [RebuildOnRoadAdded()],
+    [RebuildOnRoadAdded],  # classes, not instances
 )
 ```
 
-**Give this projector a lenient bus.** Fan-out legitimately produces commands
-this particular deployment has no handler for — that is normal, not broken. A
-`CommandBus()` is strict and will raise; construct it as
-`CommandBus(strict=False)` for a projector, so a miss is logged rather than
-thrown. A strict bus is right for a service call, where a missing handler does
-mean the application is wired wrong.
+**The projector is lenient.** Fan-out legitimately produces commands this
+particular deployment has no handler for — that is normal, not broken. Since
+1.3 the projector checks each mapped command itself and logs a miss at ERROR
+instead of raising, whatever bus it is given, so it can share the
+application's strict bus. Only the mapped command is checked: a handler that
+dispatches something unhandled still raises. Pass `strict=True` for the old
+behaviour.
+
+**Mappers are joined per event.** Several mapper classes may map the same event
+(a read model and a workflow trigger, say); all of them run, in the order of
+the classes. Before 1.3 the last class replaced the others without a word.
 
 When an event has both command mappers and process mappers, both run (before
 1.2 a command mapper hid the Processes mapped to the same event).
+
+**Chains stop at a maximum depth.** An event at `max_depth` (default 10, see
+`depth` above) is still published to every projector, but nothing is mapped
+from it: the projector logs an ERROR with its `correlation_id` and stops, so a
+workflow that raises the event that started it does not fill the stack.
 
 ### Mapping events to Processes
 
